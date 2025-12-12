@@ -1,6 +1,6 @@
 """
-数据加载和预处理模块
-用于加载IU X-Ray数据集
+Data Loading and Preprocessing Module
+For loading IU X-Ray dataset
 """
 import os
 import json
@@ -13,29 +13,29 @@ import re
 
 
 class MedicalImageDataset(Dataset):
-    """医学图像数据集"""
+    """Medical Image Dataset"""
     
     def __init__(self, image_dir, report_file, vocab=None, max_length=200, 
                  transform=None, split='train'):
         """
         Args:
-            image_dir: 图像目录路径
-            report_file: 报告JSON文件路径
-            vocab: 词汇表（如果为None则从数据构建）
-            max_length: 最大序列长度
-            transform: 图像变换
-            split: 数据集分割（train/val/test）
+            image_dir: Image directory path
+            report_file: Report JSON file path
+            vocab: Vocabulary (if None, build from data)
+            max_length: Maximum sequence length
+            transform: Image transform
+            split: Dataset split (train/val/test)
         """
         self.image_dir = image_dir
         self.max_length = max_length
         self.transform = transform
         self.split = split
         
-        # 加载报告数据
+        # Load report data
         with open(report_file, 'r', encoding='utf-8') as f:
             self.data = json.load(f)
         
-        # 构建词汇表
+        # Build vocabulary
         if vocab is None:
             self.vocab = self._build_vocab()
         else:
@@ -43,32 +43,32 @@ class MedicalImageDataset(Dataset):
         
         self.vocab_size = len(self.vocab)
         
-        # 特殊标记
+        # Special tokens
         self.pad_idx = self.vocab['<PAD>']
         self.start_idx = self.vocab['<START>']
         self.end_idx = self.vocab['<END>']
         self.unk_idx = self.vocab['<UNK>']
     
     def _build_vocab(self, min_freq=2):
-        """构建词汇表"""
-        # 收集所有文本
+        """Build vocabulary"""
+        # Collect all texts
         all_texts = []
         for item in self.data:
-            # 提取报告文本（可能包含多个字段）
+            # Extract report text (may contain multiple fields)
             if isinstance(item, dict):
                 text = item.get('report', '') or item.get('findings', '') or item.get('impression', '')
             else:
                 text = str(item)
             all_texts.append(text.lower())
         
-        # 分词和统计
+        # Tokenize and count
         word_counts = Counter()
         for text in all_texts:
-            # 简单的分词（可以根据需要改进）
+            # Simple tokenization (can be improved as needed)
             words = re.findall(r'\b\w+\b', text)
             word_counts.update(words)
         
-        # 构建词汇表
+        # Build vocabulary
         vocab = {
             '<PAD>': 0,
             '<START>': 1,
@@ -85,7 +85,7 @@ class MedicalImageDataset(Dataset):
         return vocab
     
     def _text_to_indices(self, text):
-        """将文本转换为索引序列"""
+        """Convert text to index sequence"""
         text = text.lower()
         words = re.findall(r'\b\w+\b', text)
         
@@ -94,7 +94,7 @@ class MedicalImageDataset(Dataset):
             indices.append(self.vocab.get(word, self.unk_idx))
         indices.append(self.end_idx)
         
-        # 填充或截断
+        # Pad or truncate
         if len(indices) > self.max_length:
             indices = indices[:self.max_length]
             indices[-1] = self.end_idx
@@ -109,7 +109,7 @@ class MedicalImageDataset(Dataset):
     def __getitem__(self, idx):
         item = self.data[idx]
         
-        # 获取图像路径
+        # Get image path
         if isinstance(item, dict):
             image_path = item.get('image_path', '')
             text = item.get('report', '') or item.get('findings', '') or item.get('impression', '')
@@ -117,19 +117,19 @@ class MedicalImageDataset(Dataset):
             image_path = str(item)
             text = ''
         
-        # 加载图像
+        # Load image
         image_path = os.path.join(self.image_dir, image_path)
         try:
             image = Image.open(image_path).convert('RGB')
         except:
-            # 如果图像不存在，返回黑色图像
+            # If image doesn't exist, return black image
             image = Image.new('RGB', (224, 224), color='black')
         
-        # 应用变换
+        # Apply transform
         if self.transform:
             image = self.transform(image)
         
-        # 转换文本
+        # Convert text
         text_indices = self._text_to_indices(text)
         
         return image, text_indices, text
@@ -138,19 +138,19 @@ class MedicalImageDataset(Dataset):
 def get_data_loaders(image_dir, train_file, val_file, test_file=None,
                      batch_size=32, max_length=200, num_workers=4):
     """
-    获取数据加载器
+    Get data loaders
     Args:
-        image_dir: 图像目录
-        train_file: 训练集JSON文件
-        val_file: 验证集JSON文件
-        test_file: 测试集JSON文件（可选）
-        batch_size: 批次大小
-        max_length: 最大序列长度
-        num_workers: 数据加载线程数
+        image_dir: Image directory
+        train_file: Training set JSON file
+        val_file: Validation set JSON file
+        test_file: Test set JSON file (optional)
+        batch_size: Batch size
+        max_length: Maximum sequence length
+        num_workers: Number of data loading workers
     Returns:
         train_loader, val_loader, test_loader, vocab
     """
-    # 图像变换
+    # Image transforms
     train_transform = transforms.Compose([
         transforms.Resize((256, 256)),
         transforms.RandomCrop(224),
@@ -167,7 +167,7 @@ def get_data_loaders(image_dir, train_file, val_file, test_file=None,
                            std=[0.229, 0.224, 0.225])
     ])
     
-    # 创建数据集（先构建训练集词汇表）
+    # Create dataset (build vocabulary from training set first)
     train_dataset = MedicalImageDataset(
         image_dir=image_dir,
         report_file=train_file,
@@ -179,7 +179,7 @@ def get_data_loaders(image_dir, train_file, val_file, test_file=None,
     
     vocab = train_dataset.vocab
     
-    # 验证集和测试集使用相同的词汇表
+    # Validation and test sets use the same vocabulary
     val_dataset = MedicalImageDataset(
         image_dir=image_dir,
         report_file=val_file,
@@ -189,11 +189,11 @@ def get_data_loaders(image_dir, train_file, val_file, test_file=None,
         split='val'
     )
     
-    # 检查是否使用MPS（MPS不支持pin_memory）
+    # Check if using MPS (MPS doesn't support pin_memory)
     import torch
     use_pin_memory = not (torch.backends.mps.is_available() if hasattr(torch.backends, 'mps') else False)
     
-    # 数据加载器
+    # Data loaders
     train_loader = DataLoader(
         train_dataset,
         batch_size=batch_size,
@@ -229,4 +229,3 @@ def get_data_loaders(image_dir, train_file, val_file, test_file=None,
         )
     
     return train_loader, val_loader, test_loader, vocab
-

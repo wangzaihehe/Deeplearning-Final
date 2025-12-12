@@ -1,105 +1,123 @@
-# 医学图像到文本报告生成
+# Medical Image Report Generation
 
-这是一个基于深度学习的医学图像到文本报告生成系统，使用CNN编码器和Transformer解码器架构，从胸部X光图像生成诊断报告。
+A deep learning-based medical image to text report generation system using CNN encoder and Transformer decoder architecture to generate diagnostic reports from chest X-ray images.
 
-## 快速开始（三步流程）
+## Table of Contents
 
-1. **准备数据** - 下载IU X-Ray数据集并转换为JSON格式
-2. **训练模型** - 运行 `python train.py` 
-3. **评估结果** - 运行 `python evaluate.py`
+- [Overview](#overview)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Dataset Preparation](#dataset-preparation)
+- [Usage](#usage)
+  - [Training](#training)
+  - [Evaluation](#evaluation)
+  - [Visualization](#visualization)
+- [Model Architecture](#model-architecture)
+- [Results](#results)
+- [Project Structure](#project-structure)
+- [Troubleshooting](#troubleshooting)
 
-就是这么简单！详细说明见下方。
+## Overview
 
-## 项目结构
+This project implements an end-to-end neural network model that automatically generates radiology reports from chest X-ray images. The model consists of:
 
-```
-.
-├── models/              # 模型定义
-│   ├── __init__.py
-│   ├── encoder.py      # CNN图像编码器
-│   ├── decoder.py      # Transformer文本解码器
-│   └── model.py        # 完整模型
-├── utils/              # 工具函数
-│   ├── __init__.py
-│   ├── data_loader.py  # 数据加载和预处理
-│   └── metrics.py      # 评估指标（BLEU, ROUGE-L等）
-├── train.py            # 训练脚本
-├── evaluate.py         # 评估脚本
-├── requirements.txt    # 依赖包
-└── README.md          # 项目说明
-```
+- **Encoder**: Pretrained ResNet-50 for extracting visual features from X-ray images
+- **Decoder**: Transformer-based decoder for generating text reports
 
-## 安装依赖
+The model is trained on the IU X-Ray dataset (Indiana University Chest X-Ray Collection) containing 7,470 image-report pairs.
+
+## Requirements
+
+- Python 3.7+
+- PyTorch 1.9.0+
+- CUDA-capable GPU (recommended) or CPU
+- 8GB+ RAM
+
+## Installation
+
+### 1. Clone or Download the Repository
 
 ```bash
+cd Deeplearning-Final
+```
+
+### 2. Create Virtual Environment (Recommended)
+
+```bash
+python3 -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+```
+
+### 3. Install Dependencies
+
+```bash
+pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-## 数据集准备
+### 4. Verify Installation
 
-本项目使用Indiana University Chest X-ray Collect (IU X-Ray)数据集。
+```bash
+python -c "import torch; print(f'PyTorch: {torch.__version__}')"
+python -c "import torchvision; print(f'Torchvision: {torchvision.__version__}')"
+```
 
-### 数据集下载
+## Dataset Preparation
 
-根据IU X-Ray数据集页面（https://openi.nlm.nih.gov/faq），您需要下载以下内容：
+### Download IU X-Ray Dataset
 
-**必需下载的文件：**
+1. Visit https://openi.nlm.nih.gov/faq
+2. Find "Chest X-ray images in Open-i (Indiana University Chest X-ray Collect)"
+3. Download:
+   - **PNG images** - All chest X-ray images (PNG format)
+   - **Reports** - XML report files
 
-1. **PNG图像文件** - 点击"PNG images"链接下载
-   - 包含所有胸部X光图像（PNG格式，推荐使用）
-   - 或者下载DICOM格式图像（需要转换为PNG）
+### Organize Data Structure
 
-2. **报告文件** - 点击"Reports"链接下载
-   - 包含与图像关联的文本报告
-   - 通常为XML格式，包含诊断信息
-
-**下载步骤：**
-
-1. 访问 https://openi.nlm.nih.gov/faq
-2. 找到"Chest X-ray images in Open-i (Indiana University Chest X-ray Collect)"部分
-3. 下载以下内容：
-   - **PNG images** - 图像文件（推荐）
-   - **Reports** - 报告文件（必需）
-4. 解压下载的文件
-5. 将数据组织成以下结构：
+Extract the downloaded files and organize them as follows:
 
 ```
-data/
-├── images/           # X光图像文件
-│   ├── image1.png
-│   ├── image2.png
+your_data_directory/
+├── NLMCXR_png/              # PNG images directory
+│   ├── CXR1_IM-0001-1001.png
+│   ├── CXR1_IM-0001-1002.png
 │   └── ...
-├── train.json       # 训练集（JSON格式）
-├── val.json         # 验证集（JSON格式）
-└── test.json        # 测试集（JSON格式）
+└── NLMCXR_reports/          # Reports directory
+    └── ecgen-radiology/
+        ├── 1.xml
+        ├── 2.xml
+        └── ...
 ```
 
-### JSON文件格式
+### Process Dataset
 
-每个JSON文件应包含一个列表，每个元素是一个字典：
+Run the data processing script to convert images and XML reports into JSON format:
 
-```json
-[
-  {
-    "image_path": "images/image1.png",
-    "report": "Frontal chest X-ray showing cardiomegaly with pulmonary edema."
-  },
-  {
-    "image_path": "images/image2.png",
-    "report": "Normal chest X-ray."
-  }
-]
+```bash
+python process_iu_xray_data.py \
+    --image_dir /path/to/NLMCXR_png \
+    --report_dir /path/to/NLMCXR_reports/ecgen-radiology \
+    --output_dir ./data \
+    --train_ratio 0.7 \
+    --val_ratio 0.15
 ```
 
-如果数据集使用不同的字段名（如`findings`或`impression`），代码会自动适配。
+This will generate:
+- `data/train.json` - Training set (70%)
+- `data/val.json` - Validation set (15%)
+- `data/test.json` - Test set (15%)
 
-## 训练模型
+**Note**: The default paths in the script are configured for the project. Update them if your data is in a different location.
 
-### 基本训练
+## Usage
+
+### Training
+
+#### Basic Training
 
 ```bash
 python train.py \
-    --image_dir ./data/images \
+    --image_dir /path/to/NLMCXR_png \
     --train_file ./data/train.json \
     --val_file ./data/val.json \
     --batch_size 16 \
@@ -108,11 +126,11 @@ python train.py \
     --save_dir ./checkpoints
 ```
 
-### 高级选项
+#### Advanced Training Options
 
 ```bash
 python train.py \
-    --image_dir ./data/images \
+    --image_dir /path/to/NLMCXR_png \
     --train_file ./data/train.json \
     --val_file ./data/val.json \
     --test_file ./data/test.json \
@@ -124,127 +142,248 @@ python train.py \
     --num_layers 6 \
     --max_length 200 \
     --save_dir ./checkpoints \
-    --encoder_trainable  # 微调编码器（可选）
+    --encoder_trainable  # Fine-tune encoder (optional, requires more resources)
 ```
 
-### 参数说明
+#### Resume Training
 
-- `--image_dir`: 图像文件目录
-- `--train_file`: 训练集JSON文件路径
-- `--val_file`: 验证集JSON文件路径
-- `--test_file`: 测试集JSON文件路径（可选）
-- `--batch_size`: 批次大小（默认16）
-- `--epochs`: 训练轮数（默认50）
-- `--lr`: 学习率（默认1e-4）
-- `--embed_dim`: 嵌入维度（默认512）
-- `--num_heads`: Transformer注意力头数（默认8）
-- `--num_layers`: Transformer层数（默认6）
-- `--max_length`: 最大序列长度（默认200）
-- `--save_dir`: 模型保存目录（默认./checkpoints）
-- `--encoder_trainable`: 是否微调CNN编码器（默认False）
-- `--resume`: 恢复训练的检查点路径（可选）
+```bash
+python train.py \
+    --resume ./checkpoints/checkpoint_epoch_20.pth \
+    --image_dir /path/to/NLMCXR_png \
+    --train_file ./data/train.json \
+    --val_file ./data/val.json
+```
 
-## 评估模型
+**Training Parameters:**
 
-### 评估测试集
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `--image_dir` | Image directory path | `./data/images` |
+| `--train_file` | Training set JSON file | `./data/train.json` |
+| `--val_file` | Validation set JSON file | `./data/val.json` |
+| `--batch_size` | Batch size | `16` |
+| `--epochs` | Number of epochs | `50` |
+| `--lr` | Learning rate | `1e-4` |
+| `--embed_dim` | Embedding dimension | `512` |
+| `--num_heads` | Number of attention heads | `8` |
+| `--num_layers` | Number of Transformer layers | `6` |
+| `--max_length` | Maximum sequence length | `200` |
+| `--save_dir` | Model save directory | `./checkpoints` |
+| `--encoder_trainable` | Fine-tune ResNet encoder | `False` |
+| `--resume` | Resume from checkpoint | `None` |
+
+### Evaluation
+
+#### Evaluate Test Set
 
 ```bash
 python evaluate.py \
-    --checkpoint ./checkpoints/best_model.pth \
+    --checkpoint ./checkpoints/checkpoint_epoch_50.pth \
     --test_file ./data/test.json \
-    --image_dir ./data/images \
+    --image_dir /path/to/NLMCXR_png \
     --save_results \
     --output_dir ./results
 ```
 
-### 单张图像预测
+#### Single Image Prediction
 
 ```bash
 python evaluate.py \
-    --checkpoint ./checkpoints/best_model.pth \
-    --single_image ./data/images/example.png
+    --checkpoint ./checkpoints/checkpoint_epoch_50.pth \
+    --single_image /path/to/image.png
 ```
 
-## 评估指标
+**Evaluation Parameters:**
 
-模型会计算以下指标：
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `--checkpoint` | Model checkpoint path | **Required** |
+| `--test_file` | Test set JSON file | `./data/test.json` |
+| `--image_dir` | Image directory path | `./data/images` |
+| `--batch_size` | Batch size | `16` |
+| `--save_results` | Save evaluation results | `False` |
+| `--output_dir` | Results output directory | `./results` |
+| `--single_image` | Single image path | `None` |
 
-1. **BLEU分数**: 评估生成文本与参考文本的n-gram重叠度
-2. **ROUGE-L分数**: 基于最长公共子序列的评估指标
-3. **损失值**: 交叉熵损失
+### Visualization
 
-这些指标会在训练和评估过程中自动计算并报告。
+Generate training history and evaluation result plots:
 
-## 模型架构
+```bash
+python visualize.py \
+    --history_file ./checkpoints/training_history.json \
+    --results_file ./results/evaluation_results.json \
+    --output_dir ./plots
+```
 
-### 编码器（Encoder）
-- 使用预训练的ResNet50作为backbone
-- 提取图像特征并映射到固定维度（默认512维）
-- 支持冻结或微调ResNet参数
+This creates:
+- `plots/training_history.png` - Training and validation loss/score curves
+- `plots/evaluation_results.png` - BLEU and ROUGE-L score distributions
 
-### 解码器（Decoder）
-- 基于Transformer架构
-- 使用位置编码和多头自注意力机制
-- 自回归生成文本序列
+## Model Architecture
 
-### 训练策略
-- 使用Teacher Forcing进行训练
-- 梯度裁剪防止梯度爆炸
-- 学习率衰减策略
-- 支持检查点保存和恢复
+### Encoder (Image Encoder)
 
-## 结果分析
+- **Backbone**: Pretrained ResNet-50 (ImageNet)
+- **Output**: 512-dimensional feature vector
+- **Configurable**: Can freeze or fine-tune ResNet parameters
 
-训练完成后，会在`save_dir`目录下生成：
+### Decoder (Text Decoder)
 
-- `best_model.pth`: 最佳模型（基于验证集BLEU分数）
-- `checkpoint_epoch_*.pth`: 定期保存的检查点
-- `vocab.json`: 词汇表
-- `training_history.json`: 训练历史（损失和指标）
+- **Architecture**: Transformer decoder
+- **Layers**: 6 decoder layers
+- **Attention Heads**: 8
+- **Feed-forward Dimension**: 2048
+- **Max Sequence Length**: 200 tokens
 
-评估结果会保存在`results/evaluation_results.json`中，包含：
-- 整体指标（平均BLEU、ROUGE-L）
-- 每个样本的预测结果和分数
+### Generation Strategy
 
-## 注意事项
+- **Temperature Sampling**: T=0.7 for diverse outputs
+- **Top-k Filtering**: k=40 to limit vocabulary
+- **Repetition Penalty**: 1.5 to reduce repetitive words
 
-1. **数据集较小**: 由于数据集规模限制，模型可能不会达到完美性能。这是正常的，重点在于展示方法和分析结果。
+### Training Strategy
 
-2. **计算资源**: 训练需要GPU支持。如果没有GPU，可以：
-   - 减小batch_size
-   - 减少模型参数（embed_dim, num_layers等）
-   - 使用较小的图像尺寸
+- **Loss Function**: Cross-entropy with padding mask
+- **Optimizer**: Adam (lr=1e-4)
+- **Scheduler**: ReduceLROnPlateau (patience=3, factor=0.5)
+- **Gradient Clipping**: max_norm=1.0
+- **Teacher Forcing**: Used during training
 
-3. **数据预处理**: 确保图像文件路径正确，JSON格式符合要求。
+## Results
 
-4. **内存管理**: 如果遇到内存不足，可以：
-   - 减小batch_size
-   - 减少num_workers
-   - 使用梯度累积
+### Dataset Statistics
 
-## 改进建议
+- **Total Samples**: 7,470 image-report pairs
+- **Training Set**: 5,229 (70%)
+- **Validation Set**: 1,120 (15%)
+- **Test Set**: 1,121 (15%)
+- **Vocabulary Size**: 1,649 words
 
-如果模型性能不佳，可以考虑：
+### Training Performance
 
-1. **数据增强**: 增加更多的图像变换
-2. **预训练**: 使用医学图像预训练的模型
-3. **架构改进**: 
-   - 使用更强大的编码器（如EfficientNet）
-   - 增加注意力机制
-   - 使用Beam Search解码
-4. **训练策略**:
-   - 调整学习率
-   - 使用不同的优化器
-   - 增加训练数据
-5. **后处理**: 使用语言模型进行文本后处理
+After 50 epochs:
+- **Train Loss**: 5.22 → 4.61 (↓11.7%)
+- **Validation Loss**: 5.07 → 4.48 (↓11.6%)
 
-## 许可证
+### Evaluation Metrics (Test Set)
 
-本项目仅用于学术研究目的。
+- **Average BLEU**: 0.89%
+- **Average ROUGE-L**: 19.9%
+- **Max BLEU**: 5.4%
+- **Max ROUGE-L**: 41.4%
 
-## 参考文献
+**Note**: Low BLEU scores are expected due to the complexity of medical report generation and the diversity of valid report phrasings. ROUGE-L scores indicate the model captures relevant medical terminology.
+
+### Sample Output
+
+**Reference**: "No acute cardiopulmonary disease"
+
+**Generated**: "heart size normal lungs clear no effusion pneumothorax"
+
+The model successfully learns medical vocabulary (cardiomediastinal, pleural, pneumothorax, etc.) and generates coherent medical descriptions.
+
+## Project Structure
+
+```
+.
+├── models/                      # Model definitions
+│   ├── __init__.py
+│   ├── encoder.py              # CNN image encoder (ResNet-50)
+│   ├── decoder.py              # Transformer text decoder
+│   └── model.py                # Complete model (encoder + decoder)
+├── utils/                       # Utility functions
+│   ├── __init__.py
+│   ├── data_loader.py          # Data loading and preprocessing
+│   └── metrics.py              # Evaluation metrics (BLEU, ROUGE-L)
+├── data/                        # Data directory (created after processing)
+│   ├── train.json              # Training set
+│   ├── val.json                # Validation set
+│   └── test.json               # Test set
+├── checkpoints/                 # Model checkpoints (created during training)
+│   ├── best_model.pth          # Best model (if exists)
+│   ├── checkpoint_epoch_*.pth  # Periodic checkpoints
+│   ├── vocab.json              # Vocabulary
+│   └── training_history.json   # Training history
+├── results/                     # Evaluation results (created during evaluation)
+│   └── evaluation_results.json
+├── plots/                       # Visualization plots
+│   ├── training_history.png
+│   └── evaluation_results.png
+├── train.py                     # Training script
+├── evaluate.py                  # Evaluation script
+├── visualize.py                 # Visualization script
+├── process_iu_xray_data.py     # Data processing script
+├── test_model.py                # Model testing script
+├── prepare_data.py              # Data preparation helper
+├── requirements.txt             # Python dependencies
+└── README.md                    # This file
+```
+
+## Troubleshooting
+
+### GPU Memory Issues
+
+If you encounter out-of-memory errors:
+
+```bash
+# Reduce batch size
+python train.py --batch_size 8 ...
+
+# Reduce model size
+python train.py --embed_dim 256 --num_layers 4 ...
+```
+
+### Slow Training
+
+- Ensure CUDA is available: `python -c "import torch; print(torch.cuda.is_available())"`
+- Use GPU: Training is significantly faster on GPU
+- Reduce batch size if needed
+
+### Low Performance
+
+This is expected for this challenging task. The model demonstrates:
+- Learning of medical terminology
+- Coherent word generation
+- Room for improvement with:
+  - More training data
+  - Fine-tuning the encoder
+  - Longer training
+  - Beam search decoding
+
+### MPS (Apple Silicon) Support
+
+The code automatically detects and uses MPS (Metal Performance Shaders) on Apple Silicon Macs. No additional configuration needed.
+
+### Data Path Issues
+
+If images are not found, check:
+1. Image paths in JSON files are correct
+2. `--image_dir` points to the correct directory
+3. Image files actually exist
+
+## Citation
+
+If you use this code or reference this work, please cite:
+
+```
+Medical Image Report Generation Using Deep Learning
+Deep Learning Final Project
+Indiana University Chest X-Ray Dataset
+```
+
+## License
+
+This project is for academic research purposes only.
+
+## References
 
 - Indiana University Chest X-ray Collect: https://openi.nlm.nih.gov/
 - Transformer: "Attention Is All You Need" (Vaswani et al., 2017)
 - ResNet: "Deep Residual Learning for Image Recognition" (He et al., 2016)
 
+## Acknowledgments
+
+- IU X-Ray dataset provided by National Library of Medicine
+- PyTorch and torchvision communities

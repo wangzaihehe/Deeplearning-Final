@@ -1,5 +1,5 @@
 """
-Transformer解码器模块 - 用于生成文本报告
+Transformer Decoder Module - For generating text reports
 """
 import torch
 import torch.nn as nn
@@ -7,7 +7,7 @@ import math
 
 
 class PositionalEncoding(nn.Module):
-    """位置编码"""
+    """Positional Encoding"""
     
     def __init__(self, d_model, max_len=5000):
         super(PositionalEncoding, self).__init__()
@@ -32,32 +32,32 @@ class PositionalEncoding(nn.Module):
 
 
 class TextDecoder(nn.Module):
-    """基于Transformer的文本解码器"""
+    """Transformer-based Text Decoder"""
     
     def __init__(self, vocab_size, embed_dim=512, num_heads=8, num_layers=6, 
                  dim_feedforward=2048, max_seq_length=200, dropout=0.1):
         """
         Args:
-            vocab_size: 词汇表大小
-            embed_dim: 嵌入维度
-            num_heads: 注意力头数
-            num_layers: Transformer层数
-            dim_feedforward: 前馈网络维度
-            max_seq_length: 最大序列长度
-            dropout: Dropout率
+            vocab_size: Vocabulary size
+            embed_dim: Embedding dimension
+            num_heads: Number of attention heads
+            num_layers: Number of Transformer layers
+            dim_feedforward: Feed-forward network dimension
+            max_seq_length: Maximum sequence length
+            dropout: Dropout rate
         """
         super(TextDecoder, self).__init__()
         
         self.embed_dim = embed_dim
         self.vocab_size = vocab_size
         
-        # 词嵌入层
+        # Word embedding layer
         self.embedding = nn.Embedding(vocab_size, embed_dim)
         
-        # 位置编码
+        # Positional encoding
         self.pos_encoder = PositionalEncoding(embed_dim, max_seq_length)
         
-        # Transformer解码器层
+        # Transformer decoder layer
         decoder_layer = nn.TransformerDecoderLayer(
             d_model=embed_dim,
             nhead=num_heads,
@@ -67,43 +67,43 @@ class TextDecoder(nn.Module):
         )
         self.transformer_decoder = nn.TransformerDecoder(decoder_layer, num_layers=num_layers)
         
-        # 输出层
+        # Output layer
         self.fc_out = nn.Linear(embed_dim, vocab_size)
         self.dropout = nn.Dropout(dropout)
         
     def forward(self, tgt, memory, tgt_mask=None, tgt_key_padding_mask=None):
         """
         Args:
-            tgt: 目标序列 (seq_len, batch_size)
-            memory: 编码器输出 (seq_len, batch_size, embed_dim) 或 (batch_size, embed_dim)
-            tgt_mask: 目标掩码
-            tgt_key_padding_mask: 填充掩码
+            tgt: Target sequence (seq_len, batch_size)
+            memory: Encoder output (seq_len, batch_size, embed_dim) or (batch_size, embed_dim)
+            tgt_mask: Target mask
+            tgt_key_padding_mask: Padding mask
         Returns:
             output: (seq_len, batch_size, vocab_size)
         """
-        # 词嵌入
+        # Word embedding
         tgt = self.embedding(tgt) * math.sqrt(self.embed_dim)  # (seq_len, batch_size, embed_dim)
         tgt = self.dropout(tgt)
         
-        # 位置编码
+        # Positional encoding
         tgt = self.pos_encoder(tgt)  # (seq_len, batch_size, embed_dim)
         
-        # 如果memory是2D，需要扩展为3D
-        # TransformerDecoder期望memory格式为(seq_len, batch_size, embed_dim)，batch_first=False
+        # If memory is 2D, expand to 3D
+        # TransformerDecoder expects memory format (seq_len, batch_size, embed_dim), batch_first=False
         if memory.dim() == 2:
             # (batch_size, embed_dim) -> (1, batch_size, embed_dim)
-            # 确保格式: 先转置为(batch_size, 1, embed_dim)，再转置为(1, batch_size, embed_dim)
+            # Ensure format: first transpose to (batch_size, 1, embed_dim), then to (1, batch_size, embed_dim)
             batch_size, embed_dim = memory.shape
             memory = memory.unsqueeze(1)  # (batch_size, embed_dim) -> (batch_size, 1, embed_dim)
             memory = memory.transpose(0, 1)  # (batch_size, 1, embed_dim) -> (1, batch_size, embed_dim)
         elif memory.dim() != 3:
-            raise ValueError(f"memory必须是2D或3D，但得到了{memory.dim()}D，形状: {memory.shape}")
+            raise ValueError(f"memory must be 2D or 3D, but got {memory.dim()}D, shape: {memory.shape}")
         
-        # 确保memory是3D且格式正确: (seq_len, batch_size, embed_dim)
-        assert memory.dim() == 3, f"memory应该是3D，但得到了{memory.dim()}D，形状: {memory.shape}"
-        assert memory.size(1) == tgt.size(1), f"memory的batch_size ({memory.size(1)}) 必须等于tgt的batch_size ({tgt.size(1)})"
+        # Ensure memory is 3D with correct format: (seq_len, batch_size, embed_dim)
+        assert memory.dim() == 3, f"memory should be 3D, but got {memory.dim()}D, shape: {memory.shape}"
+        assert memory.size(1) == tgt.size(1), f"memory batch_size ({memory.size(1)}) must equal tgt batch_size ({tgt.size(1)})"
         
-        # Transformer解码
+        # Transformer decode
         output = self.transformer_decoder(
             tgt=tgt,
             memory=memory,
@@ -111,8 +111,7 @@ class TextDecoder(nn.Module):
             tgt_key_padding_mask=tgt_key_padding_mask
         )  # (seq_len, batch_size, embed_dim)
         
-        # 输出层
+        # Output layer
         output = self.fc_out(output)  # (seq_len, batch_size, vocab_size)
         
         return output
-
